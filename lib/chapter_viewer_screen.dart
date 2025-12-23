@@ -32,25 +32,33 @@ class _ChapterViewerScreenState extends State<ChapterViewerScreen> {
   @override
   void initState() {
     super.initState();
+    // Attaching the listener to the scroll controller
     _scrollController.addListener(_scrollListener);
+    // Calculate total pages after the first frame is rendered
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _calculateTotalPages();
     });
   }
 
+  // This listener function is called every time the user scrolls
   void _scrollListener() {
     if (!_scrollController.hasClients) return;
     final position = _scrollController.position;
+
+    // Logic for page counter
     final newPage = (position.pixels / position.viewportDimension).ceil() + 1;
     if (newPage != _currentPage) {
       setState(() {
         _currentPage = newPage;
       });
     }
-    final shouldShowNextButton = position.maxScrollExtent - position.pixels < 100;
-    if (shouldShowNextButton != _showNextButton) {
+
+    // New, precise logic for showing the "Next" button.
+    // It shows exactly when the user hits the bottom of the scroll.
+    final bool isAtBottom = position.pixels >= position.maxScrollExtent && !position.outOfRange;
+    if (isAtBottom != _showNextButton) {
       setState(() {
-        _showNextButton = shouldShowNextButton;
+        _showNextButton = isAtBottom;
       });
     }
   }
@@ -64,9 +72,14 @@ class _ChapterViewerScreenState extends State<ChapterViewerScreen> {
     });
   }
 
+  // This function handles the navigation to the next chapter
   void _goToNextChapter() {
+    // Check if there is a next chapter available
     if (widget.chapterIndex < allChapters.length - 1) {
       final nextChapterIndex = widget.chapterIndex + 1;
+
+      // Using Navigator.push to add the new chapter screen to the stack
+      // This makes the back button work automatically
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -97,12 +110,42 @@ class _ChapterViewerScreenState extends State<ChapterViewerScreen> {
     super.dispose();
   }
 
+  // This is the new, clean button widget
+  Widget _buildNextChapterButton() {
+    final isLastChapter = widget.chapterIndex >= allChapters.length - 1;
+
+    // The button uses AnimatedOpacity for a smooth fade-in effect
+    // It becomes visible only when it's not the last chapter and the user has scrolled to the bottom
+    return AnimatedOpacity(
+      opacity: _showNextButton && !isLastChapter ? 1.0 : 0.0,
+      duration: const Duration(milliseconds: 300),
+      child: ElevatedButton(
+        // The `onPressed` is set to null when the button is not visible
+        // This prevents any accidental taps while it's fading out
+        onPressed: _showNextButton && !isLastChapter ? _goToNextChapter : null,
+        style: ElevatedButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Next', style: GoogleFonts.lato(fontWeight: FontWeight.bold)),
+            const SizedBox(width: 8),
+            const Icon(Icons.arrow_forward_ios, size: 16),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final themeProvider = Provider.of<ThemeProvider>(context);
     final isLightMode = Theme.of(context).brightness == Brightness.light;
-    final isLastChapter = widget.chapterIndex >= allChapters.length - 1;
-
+    
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.chapter.shortTitle, style: GoogleFonts.oswald(fontSize: 16)),
@@ -171,9 +214,9 @@ class _ChapterViewerScreenState extends State<ChapterViewerScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.only(bottom: 50.0),
-            child: Scrollbar( // Added Scrollbar widget
-              thickness: 3.0, // Made it very thin
-              radius: const Radius.circular(10), // Optional: rounded corners
+            child: Scrollbar(
+              thickness: 3.0,
+              radius: const Radius.circular(10),
               child: SingleChildScrollView(
                 controller: _scrollController,
                 padding: const EdgeInsets.symmetric(horizontal: 16.0),
@@ -200,28 +243,8 @@ class _ChapterViewerScreenState extends State<ChapterViewerScreen> {
                       'Page $_currentPage of $_totalPages',
                       style: GoogleFonts.lato(fontSize: 14, fontWeight: FontWeight.bold),
                     ),
-                    if (!isLastChapter)
-                      AnimatedOpacity(
-                        opacity: _showNextButton ? 1.0 : 0.0,
-                        duration: const Duration(milliseconds: 300),
-                        child: ElevatedButton(
-                          onPressed: _goToNextChapter,
-                          style: ElevatedButton.styleFrom(
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text('Next', style: GoogleFonts.lato(fontWeight: FontWeight.bold)),
-                              const SizedBox(width: 8),
-                              const Icon(Icons.arrow_forward_ios, size: 16),
-                            ],
-                          ),
-                        ),
-                      ),
+                    // Calling the new button widget here
+                    _buildNextChapterButton(),
                   ],
                 ),
               ),

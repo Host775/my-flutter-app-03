@@ -13,6 +13,21 @@ import 'package:myapp/meditation_screen.dart';
 import 'package:myapp/audiobook_screen.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
+// A new provider to manage the state of the drawer
+class DrawerState with ChangeNotifier {
+  bool _shouldOpenDrawer = false;
+
+  bool get shouldOpenDrawer => _shouldOpenDrawer;
+
+  void setShouldOpenDrawer(bool value) {
+    _shouldOpenDrawer = value;
+    if (value) {
+      notifyListeners();
+    }
+  }
+}
+
+
 // 1. Define the router
 final GoRouter _router = GoRouter(
   routes: <RouteBase>[
@@ -106,6 +121,15 @@ class _AppDrawerState extends State<AppDrawer> {
     }
   }
 
+  Future<void> _navigateTo(BuildContext context, String route) async {
+    // Close the drawer first
+    Navigator.pop(context);
+    // Navigate and set the flag to reopen the drawer on return
+    Provider.of<DrawerState>(context, listen: false).setShouldOpenDrawer(true);
+    await context.push(route);
+  }
+
+
   @override
   Widget build(BuildContext context) {
     final iconColor = Theme.of(context).brightness == Brightness.dark 
@@ -152,10 +176,7 @@ class _AppDrawerState extends State<AppDrawer> {
                   'My Notebook', // New name for the original dashboard
                   style: GoogleFonts.lato(fontWeight: FontWeight.bold),
                 ),
-                onTap: () {
-                   context.go('/dashboard');
-                   Navigator.pop(context);
-                }
+                onTap: () => _navigateTo(context, '/dashboard'),
               ),
               ListTile(
                 leading: Padding(
@@ -166,10 +187,7 @@ class _AppDrawerState extends State<AppDrawer> {
                   'My Meditation',
                   style: GoogleFonts.lato(fontWeight: FontWeight.bold),
                 ),
-                onTap: () {
-                   context.go('/meditation');
-                   Navigator.pop(context);
-                }
+                onTap: () => _navigateTo(context, '/meditation'),
               ),
               ListTile(
                 leading: Padding(
@@ -180,10 +198,7 @@ class _AppDrawerState extends State<AppDrawer> {
                   'My Audiobook',
                   style: GoogleFonts.lato(fontWeight: FontWeight.bold),
                 ),
-                onTap: () {
-                  context.go('/audiobook');
-                  Navigator.pop(context);
-                }
+                onTap: () => _navigateTo(context, '/audiobook'),
               ),
             ],
           ),
@@ -208,11 +223,14 @@ class _AppDrawerState extends State<AppDrawer> {
 
 
 void main() {
-  WidgetsFlutterBinding.ensureInitialized(); // ADDED THIS LINE
+  WidgetsFlutterBinding.ensureInitialized();
   setUrlStrategy(PathUrlStrategy());
   runApp(
-    ChangeNotifierProvider(
-      create: (context) => ThemeProvider(),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (context) => ThemeProvider()),
+        ChangeNotifierProvider(create: (context) => DrawerState()), // Add the new provider
+      ],
       child: const MyApp(),
     ),
   );
@@ -260,13 +278,33 @@ class MyApp extends StatelessWidget {
   }
 }
 
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final drawerState = Provider.of<DrawerState>(context);
+    if (drawerState.shouldOpenDrawer) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scaffoldKey.currentState?.openDrawer();
+        drawerState.setShouldOpenDrawer(false); // Reset the flag
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final themeProvider = Provider.of<ThemeProvider>(context);
     return Scaffold(
+      key: _scaffoldKey, // Assign the key to the Scaffold
       drawer: const AppDrawer(),
       appBar: AppBar(
         title: const FittedBox(
